@@ -47,7 +47,7 @@ Sistem bekerja secara *non-blocking* menggunakan `millis()` untuk membaca sensor
 
 ## 6. File Project
 
-- `smart_room.ino` : File program utama untuk ESP32.
+- `Project_UAS_IOT_2.ino` : File program utama untuk ESP32.
 
 ## 7. Identitas Project
 
