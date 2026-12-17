@@ -1,4 +1,5 @@
-# SMART-ROOM-IAKN
+# SMART-ROOM-IAKN-BERBASIS-IOT-MENGGUNAKAN-ESP32
+
 
 Prototipe sistem kontrol pencahayaan otomatis ruangan (*Smart Room*) berbasis ESP32 dengan pemantauan kondisi cahaya, deteksi gerakan, notifikasi buzzer, dan tampilan status pada LCD I2C 16x2.
 
