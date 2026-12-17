@@ -1,21 +1,12 @@
 # SMART-ROOM-IAKN
 
-Prototipe sistem kontrol pencahayaan otomatis ruangan (*Smart Room*) berbasis ESP32 dengan pemantauan kondisi cahaya, deteksi gerakan, notifikasi buzzer, dan tampilan status pada LCD I2C 16x2[cite: 1].
-
-## Identitas Project
-
-| Atribut | Keterangan |
-| :--- | :--- |
-| **Nama Project** | Smart Room Lighting System (`SMART-ROOM-IAKN`) |
-| **Platform** | ESP32 |
-| **Bidang** | Internet of Things (IoT) / Embedded Systems |
-| **File Utama** | `smart_room.ino` |
+Prototipe sistem kontrol pencahayaan otomatis ruangan (*Smart Room*) berbasis ESP32 dengan pemantauan kondisi cahaya, deteksi gerakan, notifikasi buzzer, dan tampilan status pada LCD I2C 16x2.
 
 ## 1. Deskripsi Project
 
-**SMART-ROOM-IAKN** merupakan prototipe sistem pencahayaan otomatis ruangan berbasis mikrokontroler ESP32 yang mengombinasikan sensor gerak PIR, sensor cahaya LDR, dan potensiometer sebagai pengatur ambang batas gelap[cite: 1].
+**SMART-ROOM-IAKN** merupakan prototipe sistem pencahayaan otomatis ruangan berbasis mikrokontroler ESP32 yang mengombinasikan sensor gerak PIR, sensor cahaya LDR, dan potensiometer sebagai pengatur ambang batas gelap.
 
-Sistem bekerja secara *non-blocking* menggunakan `millis()` untuk membaca sensor, menerapkan *debounce* PIR dan histeresis cahaya agar tidak terjadi kedipan berulang, mengontrol lampu/LED beserta durasi tahan nyala, membunyikan buzzer saat deteksi gerakan baru, serta menampilkan status sistem ke LCD I2C 16x2 dan Serial Monitor[cite: 1].
+Sistem bekerja secara *non-blocking* menggunakan `millis()` untuk membaca sensor, menerapkan *debounce* PIR dan histeresis cahaya agar tidak terjadi kedipan berulang, mengontrol lampu/LED beserta durasi tahan nyala, membunyikan buzzer saat deteksi gerakan baru, serta menampilkan status sistem ke LCD I2C 16x2 dan Serial Monitor.
 
 ## 2. Tujuan Project
 
@@ -25,10 +16,11 @@ Sistem bekerja secara *non-blocking* menggunakan `millis()` untuk membaca sensor
 - Memberikan indikator suara singkat menggunakan buzzer saat gerakan baru terdeteksi.
 - Menampilkan informasi status ruangan secara langsung pada LCD I2C 16x2 dan Serial Monitor.
 
-## 3. Komponen Hardware & Konfigurasi Pin ESP32
+## 3. Komponen Hardware
 
 | Komponen / Fungsi | Pin ESP32 | Keterangan |
 | :--- | :--- | :--- |
+| **ESP32** | — | Mikrokontroler utama pengendali sensor, aktuator, dan tampilan |
 | **PIR Sensor (Gerakan)** | `GPIO 27` | Input digital (dengan filter/*debounce* 200 ms & pemanasan 30 detik) |
 | **Potensiometer (Batas Gelap)** | `GPIO 34` | Input analog (12-bit, nilai `0–4095` sebagai ambang batas cahaya) |
 | **LDR Sensor (Cahaya)** | `GPIO 35` | Input analog (12-bit, mendukung opsi `LDR_TERBALIK`) |
@@ -37,7 +29,7 @@ Sistem bekerja secara *non-blocking* menggunakan `millis()` untuk membaca sensor
 | **LCD I2C 16x2** | SDA: `GPIO 21`, SCL: `GPIO 22` | Tampilan status 2 baris (alamat I2C default `0x27`) |
 | **Kabel Jumper & Breadboard** | — | Media penghubung dan *prototyping* rangkaian |
 
-## 4. Software dan Library yang Dibutuhkan
+## 4. Software dan Teknologi
 
 - **Arduino IDE** dengan dukungan *board* **ESP32**
 - **Bahasa pemrograman C/C++** (Arduino framework)
@@ -57,7 +49,16 @@ Sistem bekerja secara *non-blocking* menggunakan `millis()` untuk membaca sensor
 
 - `smart_room.ino` : File program utama untuk ESP32.
 
-## 7. Cara Menggunakan
+## 7. Identitas Project
+
+| Atribut | Keterangan |
+| :--- | :--- |
+| **Nama Project** | Smart Room Lighting System (`SMART-ROOM-IAKN`) |
+| **Kelompok** | 2 |
+| **Platform** | ESP32 |
+| **Bidang** | Internet of Things (IoT) / Embedded Systems |
+
+## 8. Cara Menggunakan
 
 1. Buka file `smart_room.ino` di **Arduino IDE**.
 2. Pilih *board* **ESP32** dan *port* COM yang sesuai.
