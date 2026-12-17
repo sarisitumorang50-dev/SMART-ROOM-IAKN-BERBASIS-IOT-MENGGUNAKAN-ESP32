@@ -1,170 +1,255 @@
 #include <Wire.h>
 #include <LiquidCrystal_I2C.h>
 
-LiquidCrystal_I2C lcd(0x27, 16, 2);
+// =====================================
+// KONFIGURASI LCD I2C
+// =====================================
+const uint8_t LCD_ADDR = 0x27;
+const uint8_t LCD_COLS = 16;
+const uint8_t LCD_ROWS = 2;
 
-// ===== PIN =====
+const int SDA_PIN = 21;
+const int SCL_PIN = 22;
+
+LiquidCrystal_I2C lcd(LCD_ADDR, LCD_COLS, LCD_ROWS);
+
+// =====================================
+// PIN ESP32
+// =====================================
 const int PIR_PIN    = 27;
 const int POT_PIN    = 34;
 const int LDR_PIN    = 35;
 const int BUZZER_PIN = 25;
 const int LED_PIN    = 26;
 
-// ===== PENGATURAN =====
-// Ubah ke true jika nilai LDR KECIL saat gelap (sesuai rangkaian/modul Anda)
+// =====================================
+// LOGIKA & PENGATURAN SISTEM
+// =====================================
+// Ubah ke true jika nilai LDR kecil saat gelap
 const bool LDR_TERBALIK = false;
 
-int nilaiLDR = 0;
-int nilaiPOT = 0;
+const int ADC_MAX       = 4095;
+const int HISTERESIS    = 100;
+const int PIR_ACTIVE    = HIGH;
+const int LED_ON        = HIGH;
+const int LED_OFF       = LOW;
+const int BUZZER_ON     = HIGH;
+const int BUZZER_OFF    = LOW;
+
+// =====================================
+// PENGATURAN WAKTU (ms)
+// =====================================
+const unsigned long SENSOR_INTERVAL = 100;
+const unsigned long LCD_INTERVAL    = 250;
+const unsigned long SERIAL_INTERVAL = 500;
+const unsigned long FILTER_PIR      = 200;
+const unsigned long DURASI_BUZZER   = 500;
+const unsigned long PEMANASAN_PIR   = 30000;
+const unsigned long DURASI_LAMPU    = 10000;
+
+// =====================================
+// TIMER
+// =====================================
+unsigned long lastSensorRead  = 0;
+unsigned long lastLCDUpdate   = 0;
+unsigned long lastSerialPrint = 0;
+unsigned long lastPIRChange   = 0;
+unsigned long lastMotionTime  = 0;
+unsigned long buzzerStartTime = 0;
+
+// =====================================
+// STATUS SENSOR & AKTUATOR
+// =====================================
+int nilaiLDR   = 0;
+int nilaiPOT   = 0;
+int nilaiCahaya = 0;
 int batasGelap = 1500;
-int statusPIR = LOW;
+int rawPIR     = LOW;
 
-bool ruanganGelap = false;
-bool adaGerakan = false;
-bool statusLampu = false;
-bool gerakanSebelumnya = false;
-bool buzzerAktif = false;
+bool motionDetected = false;
+bool prevMotion     = false;
+bool roomDark       = false;
+bool lampOn         = false;
+bool buzzerActive   = false;
 
-// ===== WAKTU =====
-unsigned long waktuBuzzer = 0;
-unsigned long waktuPIR = 0;
-unsigned long waktuSerial = 0;
-unsigned long waktuLCD = 0;
-unsigned long waktuGerakanTerakhir = 0;
+// =====================================
+// PEMBACAAN & FILTER PIR
+// =====================================
+void updatePIR(unsigned long now) {
+  int reading = digitalRead(PIR_PIN);
 
-const unsigned long FILTER_PIR     = 200;
-const unsigned long DURASI_BUZZER  = 500;
-const unsigned long PEMANASAN_PIR  = 30000;
-const unsigned long DURASI_LAMPU   = 10000;  // lampu tetap nyala 10 detik
-const int HISTERESIS = 100;                  // mencegah LED berkedip di batas
+  if (reading != rawPIR) {
+    rawPIR = reading;
+    lastPIRChange = now;
+  }
 
-void setup() {
-  Serial.begin(115200);
-  delay(1000);
+  if ((now - lastPIRChange) >= FILTER_PIR) {
+    motionDetected = (rawPIR == PIR_ACTIVE);
+  }
 
+  if (motionDetected) {
+    lastMotionTime = now;
+  }
+}
+
+// =====================================
+// PEMBACAAN CAHAYA & AMBANG BATAS
+// =====================================
+void updateLightStatus() {
+  nilaiLDR = analogRead(LDR_PIN);
+  nilaiPOT = analogRead(POT_PIN);
+  batasGelap = nilaiPOT;
+
+  nilaiCahaya = LDR_TERBALIK ? (ADC_MAX - nilaiLDR) : nilaiLDR;
+
+  if (nilaiCahaya > batasGelap + HISTERESIS) {
+    roomDark = true;
+  } else if (nilaiCahaya < batasGelap - HISTERESIS) {
+    roomDark = false;
+  }
+}
+
+// =====================================
+// KONTROL LAMPU & BUZZER
+// =====================================
+void updateLamp(unsigned long now) {
+  bool holdActive = (lastMotionTime != 0) && ((now - lastMotionTime) < DURASI_LAMPU);
+  lampOn = roomDark && (motionDetected || holdActive);
+
+  digitalWrite(LED_PIN, lampOn ? LED_ON : LED_OFF);
+}
+
+void updateBuzzer(unsigned long now) {
+  if (motionDetected && !prevMotion) {
+    digitalWrite(BUZZER_PIN, BUZZER_ON);
+    buzzerActive = true;
+    buzzerStartTime = now;
+  }
+
+  if (buzzerActive && ((now - buzzerStartTime) >= DURASI_BUZZER)) {
+    digitalWrite(BUZZER_PIN, BUZZER_OFF);
+    buzzerActive = false;
+  }
+
+  prevMotion = motionDetected;
+}
+
+// =====================================
+// TAMPILAN LCD & SERIAL MONITOR
+// =====================================
+void updateLCD() {
+  lcd.setCursor(0, 0);
+  lcd.print(roomDark ? "Cahaya: GELAP   " : "Cahaya: TERANG  ");
+
+  lcd.setCursor(0, 1);
+  lcd.print(motionDetected ? "PIR:1 " : "PIR:0 ");
+  lcd.print("Lampu:");
+  lcd.print(lampOn ? "ON  " : "OFF ");
+}
+
+void printStatus() {
+  Serial.println();
+  Serial.println("===== SMART ROOM SYSTEM =====");
+  Serial.print("LDR Raw: ");      Serial.println(nilaiLDR);
+  Serial.print("Cahaya: ");       Serial.println(nilaiCahaya);
+  Serial.print("Batas (POT): ");  Serial.println(batasGelap);
+  Serial.print("Status Cahaya: "); Serial.println(roomDark ? "GELAP" : "TERANG");
+  Serial.print("Gerakan PIR: ");  Serial.println(motionDetected ? "TERDETEKSI" : "TIDAK");
+  Serial.print("Lampu: ");        Serial.println(lampOn ? "ON" : "OFF");
+  Serial.print("Buzzer: ");       Serial.println(buzzerActive ? "ON" : "OFF");
+  Serial.println("=============================");
+}
+
+// =====================================
+// INISIALISASI PERANGKAT KERAS
+// =====================================
+void initHardware() {
   pinMode(PIR_PIN, INPUT);
   pinMode(POT_PIN, INPUT);
   pinMode(LDR_PIN, INPUT);
   pinMode(BUZZER_PIN, OUTPUT);
   pinMode(LED_PIN, OUTPUT);
+
   analogReadResolution(12);
 
-  digitalWrite(LED_PIN, LOW);
-  digitalWrite(BUZZER_PIN, LOW);
+  digitalWrite(LED_PIN, LED_OFF);
+  digitalWrite(BUZZER_PIN, BUZZER_OFF);
 
-  // Tes LED: kedip 3x. Jika tidak berkedip = masalah wiring/polaritas
+  // Tes LED awal
   for (int i = 0; i < 3; i++) {
-    digitalWrite(LED_PIN, HIGH);
+    digitalWrite(LED_PIN, LED_ON);
     delay(200);
-    digitalWrite(LED_PIN, LOW);
+    digitalWrite(LED_PIN, LED_OFF);
     delay(200);
   }
 
-  Wire.begin(21, 22);
+  Wire.begin(SDA_PIN, SCL_PIN);
   lcd.init();
   lcd.backlight();
+}
 
-  lcd.setCursor(0, 0);
-  lcd.print("SMART LIGHTING");
-  lcd.setCursor(0, 1);
-  lcd.print("Sistem Dimulai");
-  Serial.println("SMART ROOM ESP32 - PIR pemanasan");
-  delay(1500);
-
+void warmupPIR() {
   lcd.clear();
   lcd.setCursor(0, 0);
   lcd.print("PIR PEMANASAN");
   lcd.setCursor(0, 1);
   lcd.print("Tunggu 30 detik");
 
-  unsigned long mulaiPemanasan = millis();
-  while (millis() - mulaiPemanasan < PEMANASAN_PIR) {
+  unsigned long startWarmup = millis();
+  while ((millis() - startWarmup) < PEMANASAN_PIR) {
     delay(100);
   }
 
-  statusPIR = digitalRead(PIR_PIN);
-  gerakanSebelumnya = (statusPIR == HIGH);
-  if (gerakanSebelumnya) {
-    waktuGerakanTerakhir = millis();
+  rawPIR = digitalRead(PIR_PIN);
+  motionDetected = (rawPIR == PIR_ACTIVE);
+  prevMotion = motionDetected;
+
+  if (motionDetected) {
+    lastMotionTime = millis();
   }
-  waktuPIR = millis();
+  lastPIRChange = millis();
+}
+
+// =====================================
+// SETUP & LOOP
+// =====================================
+void setup() {
+  Serial.begin(115200);
+  delay(1000);
+
+  initHardware();
+
+  lcd.setCursor(0, 0);
+  lcd.print("SMART LIGHTING");
+  lcd.setCursor(0, 1);
+  lcd.print("Sistem Dimulai");
+  Serial.println("SMART ROOM ESP32 STARTING");
+  delay(1500);
+
+  warmupPIR();
 
   lcd.clear();
   Serial.println("SMART ROOM READY");
 }
 
 void loop() {
-  unsigned long sekarang = millis();
+  unsigned long now = millis();
 
-  // 1. BACA SENSOR
-  nilaiLDR = analogRead(LDR_PIN);
-  nilaiPOT = analogRead(POT_PIN);
-  batasGelap = nilaiPOT;   // potensiometer = pengatur batas gelap
-
-  // 2. FILTER PIR (debounce non-blocking)
-  int pembacaanPIR = digitalRead(PIR_PIN);
-  if (pembacaanPIR != statusPIR) {
-    if (sekarang - waktuPIR >= FILTER_PIR) {
-      statusPIR = pembacaanPIR;
-      waktuPIR = sekarang;
-    }
-  } else {
-    waktuPIR = sekarang;
-  }
-  adaGerakan = (statusPIR == HIGH);
-
-  if (adaGerakan) {
-    waktuGerakanTerakhir = sekarang;
+  if ((now - lastSensorRead) >= SENSOR_INTERVAL) {
+    lastSensorRead = now;
+    updatePIR(now);
+    updateLightStatus();
+    updateLamp(now);
+    updateBuzzer(now);
   }
 
-  // 3. KONDISI CAHAYA (dengan histeresis)
-  int nilaiCahaya = LDR_TERBALIK ? (4095 - nilaiLDR) : nilaiLDR;
-
-  if (nilaiCahaya > batasGelap + HISTERESIS) {
-    ruanganGelap = true;
-  } else if (nilaiCahaya < batasGelap - HISTERESIS) {
-    ruanganGelap = false;
+  if ((now - lastLCDUpdate) >= LCD_INTERVAL) {
+    lastLCDUpdate = now;
+    updateLCD();
   }
 
-  // 4. KONTROL LED: gelap DAN (ada gerakan ATAU masih dalam masa tahan)
-  bool masihAktif = (waktuGerakanTerakhir != 0) &&
-                    (sekarang - waktuGerakanTerakhir < DURASI_LAMPU);
-  statusLampu = ruanganGelap && (adaGerakan || masihAktif);
-  digitalWrite(LED_PIN, statusLampu ? HIGH : LOW);
-
-  // 5. KONTROL BUZZER (aktif saat mulai terdeteksi gerakan baru)
-  if (adaGerakan && !gerakanSebelumnya) {
-    digitalWrite(BUZZER_PIN, HIGH);
-    buzzerAktif = true;
-    waktuBuzzer = sekarang;
-  }
-  if (buzzerAktif && (sekarang - waktuBuzzer >= DURASI_BUZZER)) {
-    digitalWrite(BUZZER_PIN, LOW);
-    buzzerAktif = false;
-  }
-  gerakanSebelumnya = adaGerakan;
-
-  // 6. LCD (pad spasi agar tidak ada sisa karakter lama)
-  if (sekarang - waktuLCD >= 250) {
-    waktuLCD = sekarang;
-    lcd.setCursor(0, 0);
-    lcd.print(ruanganGelap ? "Cahaya: GELAP   " : "Cahaya: TERANG  ");
-    lcd.setCursor(0, 1);
-    lcd.print(adaGerakan ? "PIR:1 " : "PIR:0 ");
-    lcd.print("Lampu:");
-    lcd.print(statusLampu ? "ON  " : "OFF ");
-  }
-
-  // 7. SERIAL
-  if (sekarang - waktuSerial >= 500) {
-    waktuSerial = sekarang;
-    Serial.println("===== SMART ROOM =====");
-    Serial.print("LDR: ");            Serial.print(nilaiLDR);
-    Serial.print(" | Cahaya: ");       Serial.print(nilaiCahaya);
-    Serial.print(" | Batas(POT): ");   Serial.println(batasGelap);
-    Serial.print("PIR: ");            Serial.println(statusPIR);
-    Serial.print("Gelap: ");          Serial.println(ruanganGelap ? "YA" : "TIDAK");
-    Serial.print("Lampu: ");          Serial.println(statusLampu ? "ON" : "OFF");
-    Serial.print("Buzzer: ");         Serial.println(buzzerAktif ? "ON" : "OFF");
+  if ((now - lastSerialPrint) >= SERIAL_INTERVAL) {
+    lastSerialPrint = now;
+    printStatus();
   }
 }
